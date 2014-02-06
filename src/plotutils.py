@@ -1,6 +1,15 @@
 import numpy as np
 import matplotlib.pyplot as plt
 
+
+
+def tight_colorbar(im, size = "7%", pad = "3%"):
+    from mpl_toolkits.axes_grid1 import make_axes_locatable
+    divider = make_axes_locatable(plt.gca())
+    cax = divider.append_axes("right", size, pad=pad)
+    plt.colorbar(im, cax=cax)
+
+    
 def plot_identity(x, y, plot_fit = False):
     global_min = min(x.min(), y.min())
     global_max = max(x.max(), y.max())
@@ -42,3 +51,141 @@ def plot_identity(x, y, plot_fit = False):
         _y3 = a * _x3 + b
         plt.plot(_x3, _y3, 'k--')
 
+        
+def plot_save(ext = "pdf"):
+
+    columnwidth = 255.77
+    textwidth = 523.53
+
+    N = 1
+    
+    plotSetup(columnwidth)
+    plt.figure(N)
+    plot()
+    plt.savefig('lalala_small.%s' % ext)
+    plt.close(N)
+
+    
+    plotSetup(textwidth)
+    plt.figure(N)
+    plot()
+    plt.savefig('lalala_big.%s' % ext)
+    plt.close(N)
+    
+
+    
+def plotSetup(fig_width_pt=448.07378, aspect=0.0, fontsize=None, override_params={}):              
+    # stolen from Andre...
+
+    # From http://www.scipy.org/Cookbook/Matplotlib/LaTeX_Examples
+    inches_per_pt = 1.0 / 72.27
+    if aspect == 0.0:
+        golden_mean = (np.sqrt(5) - 1.0) / 2.0
+        aspect = golden_mean
+    fig_width = fig_width_pt * inches_per_pt
+    fig_height = fig_width * aspect
+    fig_size = (fig_width, fig_height)
+
+    # Default fontsize
+    lw = 1.2
+    if (fontsize is None):
+        fontsize = int(0.055 * fig_width / inches_per_pt)
+
+    params = {'backend': 'ps',
+              'interactive'  : True,
+
+              'axes.labelsize': fontsize,
+              'axes.titlesize': fontsize,
+              'xtick.labelsize': fontsize,
+              'ytick.labelsize': fontsize,
+              'legend.fontsize': fontsize,
+
+              'text.fontsize': fontsize,
+              'font.family': 'serif',
+              'font.serif': ['times', ],
+
+              'figure.subplot.hspace': 0.2,
+              'figure.subplot.wspace': 0.2,
+              'figure.subplot.left':   0.125,
+              'figure.subplot.right':  0.9,
+              'figure.subplot.bottom': 0.1,
+              'figure.subplot.top':    0.9,
+
+              'figure.figsize': fig_size,
+
+              'lines.linewidth'        : 1.0 * lw,    # line width in points
+              'lines.markeredgewidth'  : 0.5 * lw,    # the line width around the marker symbol
+              'patch.linewidth'        : 1.0 * lw,    # edge width in points
+              'axes.linewidth'         : 1.0 * lw,    # edge linewidth
+              'xtick.major.width'      : 0.5 * lw,    # major tick width in points
+              'xtick.minor.width'      : 0.5 * lw,    # minor tick width in points
+              'ytick.major.width'      : 0.5 * lw,    # major tick width in points
+              'ytick.minor.width'      : 0.5 * lw,    # minor tick width in points
+              'grid.linewidth'         : 0.5 * lw,    # in points
+
+              'savefig.dpi': 200,
+              'savefig.transparent': True,
+              'savefig.bbox_inches': 'tight',
+              }
+
+    plt.rcdefaults()
+    plt.rcParams.update(params)
+    plt.rcParams.update(override_params)
+
+    
+    '''
+    import matplotlib.font_manager as fm
+    fpath = "/Users/natalia/Library/Fonts/MyriadPro-Regular.otf"
+    fm.FontProperties(fname=fpath)
+    '''
+    
+def sample_plot():
+
+    x1 = [1,2,3]
+    y1 = [4,5,6]
+    x2 = [1,2,3]
+    y2 = [5,5,5]
+    
+    plt.clf()
+    
+    # @@@> Some usefulf tricks: line width, legend location, latex for label, fontsize
+    fig311 = plt.subplot(3, 1, 1)
+    plt.plot(x1, y1, label=r"bidu", ls="-", color='r', lw = 5)
+    plt.plot(x1, y2, label=r"bugu", ls="-", color='y')
+    plt.legend(loc = 2)
+    plt.xlabel(r'H$\mathrm{H}\alpha^V_0$ [km s$^{-1}$]')
+    plt.ylabel(r'$\langle \log \, t_\star \rangle_M$')
+    plt.text(2, 5.5, r"an equation: $E=mc^2$", color = "b")
+    
+    # @@@> Tickmarks
+    plt.minorticks_on()
+    plt.xticks([1.1, 1.7, 2.3, 2.9])
+    plt.yticks(np.arange(4.,6.1,0.5))
+    
+    # @@@> More tickmarks
+    fig312 = plt.subplot(3, 1, 2)
+    
+    from matplotlib.ticker import MultipleLocator, FormatStrFormatter
+    majorLocator   = MultipleLocator(20)
+    majorFormatter = FormatStrFormatter('%d')
+    minorLocator   = MultipleLocator(5)
+    
+    t = np.arange(0.0, 100.0, 0.1)
+    s = np.sin(0.1*np.pi*t) * np.exp(-t*0.01)
+    
+    plt.plot(t,s)
+    
+    fig312.xaxis.set_major_locator(majorLocator)
+    fig312.xaxis.set_major_formatter(majorFormatter)
+    fig312.xaxis.set_minor_locator(minorLocator)
+    
+    
+    fig313 = plt.subplot(3, 1, 3)
+    
+    
+    # @@@> Adjust xgutter/ygutter
+    plt.subplots_adjust(hspace=.5)
+    
+    
+
+    
