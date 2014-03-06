@@ -74,7 +74,7 @@ def plot_save(ext = "pdf"):
     
 
     
-def plotSetup(fig_width_pt=448.07378, aspect=0.0, fontsize=None, override_params={}):              
+def plotSetup(fig_width_pt=448.07378, aspect=0.0, fontsize=None, lw=1.2, override_params={}):              
     # stolen from Andre...
 
     # From http://www.scipy.org/Cookbook/Matplotlib/LaTeX_Examples
@@ -87,7 +87,6 @@ def plotSetup(fig_width_pt=448.07378, aspect=0.0, fontsize=None, override_params
     fig_size = (fig_width, fig_height)
 
     # Default fontsize
-    lw = 1.2
     if (fontsize is None):
         fontsize = int(0.055 * fig_width / inches_per_pt)
 
@@ -100,9 +99,12 @@ def plotSetup(fig_width_pt=448.07378, aspect=0.0, fontsize=None, override_params
               'ytick.labelsize': fontsize,
               'legend.fontsize': fontsize,
 
+              'font.size': fontsize,
               'text.fontsize': fontsize,
               'font.family': 'serif',
               'font.serif': ['times', ],
+              'mathtext.fontset': 'cm',
+              'text.usetex': True,
 
               'figure.subplot.hspace': 0.2,
               'figure.subplot.wspace': 0.2,
