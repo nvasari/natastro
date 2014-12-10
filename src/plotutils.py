@@ -1,13 +1,23 @@
 import numpy as np
 import matplotlib.pyplot as plt
+from matplotlib import ticker
 
+def fix_ticks(axes = None, nx = 4, ny = 4):
 
+    if axes is not None:
+        axes.minorticks_on()        
+        axes.xaxis.set_major_locator( ticker.MaxNLocator(nbins = nx+1) )
+        axes.yaxis.set_major_locator( ticker.MaxNLocator(nbins = ny+1) )
+    else:
+        print "@@> No axes given; nothing done to tickmarks."
 
-def tight_colorbar(im, size = "7%", pad = "3%"):
+        
+def tight_colorbar(im, size = "7%", pad = "3%", **kwargs):
     from mpl_toolkits.axes_grid1 import make_axes_locatable
     divider = make_axes_locatable(plt.gca())
     cax = divider.append_axes("right", size, pad=pad)
-    plt.colorbar(im, cax=cax)
+    cbar = plt.colorbar(im, cax=cax, **kwargs)
+    return cbar
 
     
 def plot_identity(x, y, plot_fit = False):
@@ -88,8 +98,8 @@ def plotSetup(fig_width_pt=448.07378, aspect=0.0, fontsize=None, lw=1.2, overrid
 
     # Default fontsize
     if (fontsize is None):
-        fontsize = int(0.055 * fig_width / inches_per_pt)
-
+        fontsize = int(0.02 * fig_width / inches_per_pt)
+    
     params = {'backend': 'ps',
               'interactive'  : True,
 
@@ -106,6 +116,11 @@ def plotSetup(fig_width_pt=448.07378, aspect=0.0, fontsize=None, lw=1.2, overrid
               'mathtext.fontset': 'cm',
               'text.usetex': True,
 
+              'xtick.major.size': 6,
+              'ytick.major.size': 6, 
+              'xtick.minor.size': 3,	
+              'ytick.minor.size': 3,
+    
               'figure.subplot.hspace': 0.2,
               'figure.subplot.wspace': 0.2,
               'figure.subplot.left':   0.125,
