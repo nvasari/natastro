@@ -1,6 +1,16 @@
 import numpy as np
 import matplotlib.pyplot as plt
 from matplotlib import ticker
+import time
+
+def title_date(title = None, y = 0.999):
+    t = time.strftime("%d/%b/%Y %H:%M:%S")
+    if title is None:
+        suptitle = t
+    else:
+        suptitle = r'%s %s' % (title, t)
+    
+    plt.suptitle(suptitle, y = y)
 
 def fix_ticks(axes = None, nx = 4, ny = 4):
 
@@ -62,28 +72,57 @@ def plot_identity(x, y, plot_fit = False):
         plt.plot(_x3, _y3, 'k--')
 
         
-def plot_save(ext = "pdf"):
+def save(fig, outFile, pdfFromEps = False, **kwargs):
 
-    columnwidth = 255.77
-    textwidth = 523.53
+    if not pdfFromEps:
+        fig.savefig(outFile, **kwargs)
+    else:
+        import os
+        epsFile = os.path.splitext(outFile)[0] + '.eps'
+        fig.savefig(epsFile, **kwargs)
+        os.system("ps2pdf -dEPSCrop %s %s" % (epsFile, outFile))
+        os.remove(epsFile)
 
-    N = 1
-    
-    plotSetup(columnwidth)
-    plt.figure(N)
-    plot()
-    plt.savefig('lalala_small.%s' % ext)
-    plt.close(N)
 
-    
-    plotSetup(textwidth)
-    plt.figure(N)
-    plot()
-    plt.savefig('lalala_big.%s' % ext)
-    plt.close(N)
-    
+def plotLatex(fn):
+    def _plotLatex(override_params = {}, **kwargs):
+        # Load normal setup
+        plotSetup(**kwargs)
 
-    
+        # Add LaTeX configs
+        params = { 
+            'text.usetex': True,
+            'text.latex.preamble': [
+                r'\usepackage{amsmath}', 
+                r'\usepackage{amssymb}', 
+                r'\usepackage{siunitx}', 
+                r'\sisetup{detect-all}',
+            ],
+        }
+        plt.rcParams.update(params)
+        
+        # Load special function setup
+        fn()
+
+        # Load overridden paramters
+        plt.rcParams.update(override_params)
+        
+    return _plotLatex
+
+
+@plotLatex
+def plotSetupMinion():
+    params = { 
+        'text.latex.preamble': [
+            r'\usepackage[lf, mathtabular]{MinionPro}', 
+            r'\usepackage{MnSymbol}',
+        ]
+    }
+    plt.rcParams.update(params)
+
+#plt.rcParams.update(params)
+
+      
 def plotSetup(fig_width_pt=448.07378, aspect=0.0, fontsize=None, lw=1.2, override_params={}):              
     # stolen from Andre...
 
@@ -98,9 +137,9 @@ def plotSetup(fig_width_pt=448.07378, aspect=0.0, fontsize=None, lw=1.2, overrid
 
     # Default fontsize
     if (fontsize is None):
-        fontsize = int(0.02 * fig_width / inches_per_pt)
+        fontsize = int(0.08 * fig_width / inches_per_pt)
     
-    params = {'backend': 'ps',
+    params = {'backend': 'pdf',
               'interactive'  : True,
 
               'axes.labelsize': fontsize,
@@ -110,10 +149,10 @@ def plotSetup(fig_width_pt=448.07378, aspect=0.0, fontsize=None, lw=1.2, overrid
               'legend.fontsize': fontsize,
 
               'font.size': fontsize,
-              'text.fontsize': fontsize,
               'font.family': 'serif',
-              'font.serif': ['times', ],
-              'mathtext.fontset': 'cm',
+              'font.serif': ['Times New Roman', ],
+              'font.sans-serif': ['Helvetica', ],
+              'mathtext.fontset': 'custom',
               'text.usetex': True,
 
               'xtick.major.size': 6,
@@ -142,19 +181,12 @@ def plotSetup(fig_width_pt=448.07378, aspect=0.0, fontsize=None, lw=1.2, overrid
 
               'savefig.dpi': 200,
               'savefig.transparent': True,
-              'savefig.bbox_inches': 'tight',
               }
 
     plt.rcdefaults()
     plt.rcParams.update(params)
     plt.rcParams.update(override_params)
 
-    
-    '''
-    import matplotlib.font_manager as fm
-    fpath = "/Users/natalia/Library/Fonts/MyriadPro-Regular.otf"
-    fm.FontProperties(fname=fpath)
-    '''
     
 def sample_plot():
 
