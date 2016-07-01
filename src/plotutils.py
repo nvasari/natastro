@@ -1,3 +1,4 @@
+import os
 import numpy as np
 import matplotlib.pyplot as plt
 from matplotlib import ticker
@@ -12,32 +13,42 @@ def title_date(title = None, y = 0.999):
     
     plt.suptitle(suptitle, y = y)
 
-def fix_ticks(axes = None, nx = 4, ny = 4):
+def fix_ticks(axes = None, nx = 4, ny = 4, steps=[0, 2, 5, 10], **kwargs):
 
     if axes is not None:
         axes.minorticks_on()        
-        axes.xaxis.set_major_locator( ticker.MaxNLocator(nbins = nx+1) )
-        axes.yaxis.set_major_locator( ticker.MaxNLocator(nbins = ny+1) )
+        axes.xaxis.set_major_locator( ticker.MaxNLocator(nbins = nx+1, steps=steps, **kwargs) )
+        axes.yaxis.set_major_locator( ticker.MaxNLocator(nbins = ny+1, steps=steps, **kwargs) )
     else:
         print "@@> No axes given; nothing done to tickmarks."
 
+def fix_colorbar_ticks(cb = None, ny = 4, **kwargs):
+
+    if cb is None:
+        cb = plt.colorbar()
         
-def tight_colorbar(im, size = "7%", pad = "3%", **kwargs):
+    tick_locator = ticker.MaxNLocator(nbins = ny+1, **kwargs)
+    cb.locator = tick_locator
+    cb.update_ticks()        
+        
+def tight_colorbar(im, size = "7%", pad = "3%", zorder = 10, ax = None, **kwargs):
+    if ax is None:
+        ax = plt.gca()
     from mpl_toolkits.axes_grid1 import make_axes_locatable
-    divider = make_axes_locatable(plt.gca())
-    cax = divider.append_axes("right", size, pad=pad)
+    divider = make_axes_locatable(ax)
+    cax = divider.append_axes("right", size, pad=pad, zorder = zorder)
     cbar = plt.colorbar(im, cax=cax, **kwargs)
     return cbar
 
     
-def plot_identity(x, y, plot_fit = False):
+def plot_identity(x, y, plot_fit = False, color='k', **kwargs):
     global_min = min(x.min(), y.min())
     global_max = max(x.max(), y.max())
     dx = global_max - global_min
     xmin = global_min - 0.1*dx
     xmax = global_max + 0.1*dx
         
-    plt.plot([xmin, xmax], [xmin, xmax], color='k')
+    plt.plot([xmin, xmax], [xmin, xmax], color=color, **kwargs)
     plt.xlim(xmin, xmax)
     plt.ylim(xmin, xmax)
 
@@ -72,17 +83,26 @@ def plot_identity(x, y, plot_fit = False):
         plt.plot(_x3, _y3, 'k--')
 
         
-def save(fig, outFile, pdfFromEps = False, **kwargs):
+def save(fig, outFile, pdfFromEps = False, epsFromPdf = False, pdftocairo = False, **kwargs):
 
-    if not pdfFromEps:
-        fig.savefig(outFile, **kwargs)
-    else:
-        import os
-        epsFile = os.path.splitext(outFile)[0] + '.eps'
+    if pdfFromEps:
+        epsFile = os.path.splitext(outFile)[0] + '_tmp.eps'
         fig.savefig(epsFile, **kwargs)
         os.system("ps2pdf -dEPSCrop %s %s" % (epsFile, outFile))
         os.remove(epsFile)
-
+    elif epsFromPdf:
+        pdfFile = os.path.splitext(outFile)[0] + '_tmp.pdf'
+        fig.savefig(pdfFile, **kwargs)
+        os.system("pdftocairo -ps %s %s" % (pdfFile, outFile))
+        os.remove(pdfFile)
+    elif pdftocairo:
+        tmpFile = os.path.splitext(outFile)[0] + '_tmp.pdf'
+        fig.savefig(tmpFile, **kwargs)
+        os.system("pdftocairo -pdf %s %s" % (tmpFile, outFile))
+        os.remove(tmpFile)
+    else:
+        fig.savefig(outFile, **kwargs)
+        
 
 def plotLatex(fn):
     def _plotLatex(override_params = {}, **kwargs):
@@ -109,6 +129,9 @@ def plotLatex(fn):
         
     return _plotLatex
 
+@plotLatex
+def plotSetupTimes():
+    pass
 
 @plotLatex
 def plotSetupMinion():
@@ -149,11 +172,11 @@ def plotSetup(fig_width_pt=448.07378, aspect=0.0, fontsize=None, lw=1.2, overrid
               'legend.fontsize': fontsize,
 
               'font.size': fontsize,
-              'font.family': 'serif',
+              'font.family': 'sans',
               'font.serif': ['Times New Roman', ],
               'font.sans-serif': ['Helvetica', ],
               'mathtext.fontset': 'custom',
-              'text.usetex': True,
+              'text.usetex': False,
 
               'xtick.major.size': 6,
               'ytick.major.size': 6, 
@@ -167,7 +190,8 @@ def plotSetup(fig_width_pt=448.07378, aspect=0.0, fontsize=None, lw=1.2, overrid
               'figure.subplot.bottom': 0.1,
               'figure.subplot.top':    0.9,
 
-              'figure.figsize': fig_size,
+              'figure.facecolor' : 'white' ,
+              'figure.figsize'   : fig_size,
 
               'lines.linewidth'        : 1.0 * lw,    # line width in points
               'lines.markeredgewidth'  : 0.5 * lw,    # the line width around the marker symbol
@@ -179,8 +203,7 @@ def plotSetup(fig_width_pt=448.07378, aspect=0.0, fontsize=None, lw=1.2, overrid
               'ytick.minor.width'      : 0.5 * lw,    # minor tick width in points
               'grid.linewidth'         : 0.5 * lw,    # in points
 
-              'savefig.dpi': 200,
-              'savefig.transparent': True,
+              'savefig.dpi': 300,
               }
 
     plt.rcdefaults()
@@ -237,4 +260,31 @@ def sample_plot():
     
     
 
+#=========================================================================
+def adjust_subplots(fig, desired_box_ratioN = 1., exclude_subp = []):    
+    # http://stackoverflow.com/questions/14907062/matplotlib-aspect-ratio-in-subplots-with-various-y-axes
+    for i, ax in enumerate(fig.get_axes(), start=1):
+        if i not in exclude_subp:
+            temp_inverse_axis_ratioN = abs( (ax.get_xlim()[1] - ax.get_xlim()[0])/(ax.get_ylim()[1] - ax.get_ylim()[0]) )
+            ax.set(aspect = desired_box_ratioN * temp_inverse_axis_ratioN, adjustable='box-forced')
+#=========================================================================
+
+#=========================================================================
+def save_figs_paper(fig, fileName, raster=True, dpi=300, savePDF = True, saveEPS = True,
+                    pdftocairo = True, epsFromPdf = True):
+    if raster == True:
+
+        for ax in fig.get_axes():
+            ax.set_rasterization_zorder(1)
+        if savePDF:
+            save(fig, '%s.pdf' % fileName, rasterized=True, dpi=dpi, pdftocairo=pdftocairo)
+        if saveEPS:
+            save(fig, '%s.eps' % fileName, rasterized=True, dpi=dpi, epsFromPdf=epsFromPdf)    
+        
+    else:
+        
+        for ax in fig.get_axes():
+            ax.set_rasterization_zorder(-10)
+        save(fig, '%s.pdf' % fileName, rasterized=False, dpi=dpi, pdftocairo=True)
+#=========================================================================
     
