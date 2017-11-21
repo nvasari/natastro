@@ -1,5 +1,5 @@
 '''
-Clever way not to reread the grids/source files all the time.
+Clever way not to reread the data files all the time.
 
 Natalia@UFSC - 26/Jun/2016
 '''

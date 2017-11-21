@@ -42,22 +42,26 @@ def mask_nan(var, fill = None):
     
 def safe_sqrt(x):
     sqrt_x = np.where( (x >= 0), np.sqrt(abs(x + (x < 0))), -999. )
-    sqrt_x = np.ma.masked_where(sqrt_x < -990, sqrt_x)
+    sqrt_x = np.ma.masked_where((sqrt_x < -990), sqrt_x)
     return sqrt_x
 
 def safe_log10(x):
     log10_x = np.where( (x > 0), np.log10(abs(x + (x == 0))), -999. )
-    log10_x = np.ma.masked_where(log10_x < -990, log10_x)
+    log10_x = np.ma.masked_where((log10_x < -990), log10_x)
+    if isinstance(x, np.ma.MaskedArray):
+        log10_x.mask |= x.mask
     return log10_x
 
 def safe_ln(x):
     ln_x = np.where( (x > 0), np.log(abs(x + (x == 0))), -999. )
-    ln_x = np.ma.masked_where(ln_x < -990, ln_x)
+    ln_x = np.ma.masked_where((ln_x < -990), ln_x)
+    if isinstance(x, np.ma.MaskedArray):
+        ln_x.mask |= x.mask
     return ln_x
 
 def safe_div(a, b, fill = None):
     aob = np.where( (b != 0), a / ( b + (b == 0)), -999. )
-    aob = np.ma.masked_where(aob < -990, aob)
+    aob = np.ma.masked_where((aob < -990), aob)
     if fill == None:
         return aob
     else:
@@ -65,17 +69,17 @@ def safe_div(a, b, fill = None):
 
 def safe_sum(a, b):
     apb = np.where( ((a > -999.) & (b > -999.)), a + b, -999. )
-    apb = np.ma.masked_where(apb < -990, apb)
+    apb = np.ma.masked_where((apb < -990), apb)
     return apb
 
 def safe_sub(a, b):
     amb = np.where( ((a > -999.) & (b > -999.)), a - b, -999. )
-    amb = np.ma.masked_where(amb < -990, amb)
+    amb = np.ma.masked_where((amb < -990), amb)
     return amb
 
 def safe_pow(a, b):
     apb = np.where( ((a > -999.) & (b > -999.)), a**b, -999. )
-    apb = np.ma.masked_where(apb < -990, apb)
+    apb = np.ma.masked_where((apb < -990), apb)
     return apb
 
 def safe_mult_linOrLog(x, f, log = True):
