@@ -4,9 +4,10 @@ Clever way not to reread the data files all the time.
 Natalia@UFSC - 26/Jun/2016
 '''
 
+from __future__ import print_function
+
 import os
 import astropy.table
-
 
 # ************************************************************************
 # Common reading helper
@@ -41,9 +42,9 @@ def reader(fn):
             
         # Skip if the file has ben read; read it otherwise 
         if skip[runName]:
-            print "@@> Already read %s." % runName
+            print ("@@> Already read %s." % runName)
         else:
-            print "@@> Reading %s..." % runName
+            print ("@@> Reading %s..." % runName)
             f[runName] = fn(runName, *args, **kwargs)
             skip[runName] = True
             

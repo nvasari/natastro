@@ -14,7 +14,7 @@ import astropy.table
 import scipy.sparse
 
 import h5py
-import hickle as hkl
+#import hickle as hkl
 
 def ind2flag(array, indices):
     # Transform indices array into boolean flag array
@@ -32,14 +32,14 @@ def mask_minus999(var, thereshold = -990., fill = None):
         return a
     else:
         return a.filled(fill)
-    
+
 def mask_nan(var, fill = None):
     a = np.ma.masked_array(var, mask=np.isnan(var))
     if fill == None:
         return a
     else:
         return a.filled(fill)
-    
+
 def safe_sqrt(x):
     sqrt_x = np.where( (x >= 0), np.sqrt(abs(x + (x < 0))), -999. )
     sqrt_x = np.ma.masked_where((sqrt_x < -990), sqrt_x)
@@ -59,36 +59,59 @@ def safe_ln(x):
         ln_x.mask |= x.mask
     return ln_x
 
-def safe_div(a, b, fill = None):
+def safe_div(a, b, mask999 = True, fill = None):
     aob = np.where( (b != 0), a / ( b + (b == 0)), -999. )
+    if mask999:
+        aob = np.where( (b > -990) & (a > -990), aob, -999. )
     aob = np.ma.masked_where((aob < -990), aob)
     if fill == None:
         return aob
     else:
         return aob.filled(fill)
 
+def safe_x(x):
+    x = np.where(np.isfinite(x), x, -999.)
+    x = np.ma.masked_where((x < -990), x)
+    return x
+
 def safe_sum(a, b):
+    a = safe_x(a)
+    b = safe_x(b)
     apb = np.where( ((a > -999.) & (b > -999.)), a + b, -999. )
     apb = np.ma.masked_where((apb < -990), apb)
     return apb
 
 def safe_sub(a, b):
+    a = safe_x(a)
+    b = safe_x(b)
     amb = np.where( ((a > -999.) & (b > -999.)), a - b, -999. )
     amb = np.ma.masked_where((amb < -990), amb)
     return amb
 
 def safe_pow(a, b):
-    apb = np.where( ((a > -999.) & (b > -999.)), a**b, -999. )
+    a = safe_x(a)
+    b = safe_x(b)
+    apb = np.where( ((a > -999.) & (b > -999.)), a**b + (a <= -999.), -999. )
+    apb = np.where( ((a == 0.) & (b < 0.)), -999., apb )
     apb = np.ma.masked_where((apb < -990), apb)
     return apb
 
-def safe_mult_linOrLog(x, f, log = True):
+def safe_mult(x, f, log = False):
     if log:
         xf = x + f
     else:
         xf = x * f
     xf = np.where( ((x > -999.) & (f > -999.)), xf, -999. )
     return xf
+
+def quad_safe_sum(x1, x2=None):
+    if x2 is None:
+        x = np.array(x1)
+    else:
+        x = np.hstack((np.array(x1), np.array(x2)))
+    aux = safe_pow(x, 2)
+    qs = safe_sqrt(np.sum(aux))
+    return qs
 
 def unique_tol(x, rtol=0., atol=1.e-8):
     '''
@@ -98,7 +121,7 @@ def unique_tol(x, rtol=0., atol=1.e-8):
     atol = absolute tolerance
     (see numpy.isclose documentation for details)
     '''
-    
+
     x_uniq = np.unique(x)
 
     aux = np.isclose(x_uniq[:-1], x_uniq[1:], rtol=rtol, atol=atol)
@@ -107,7 +130,7 @@ def unique_tol(x, rtol=0., atol=1.e-8):
     x_uniq_tol = x_uniq[~flag_isclose]
 
     return x_uniq_tol
-    
+
 def calcLineRatio(F1, F2, dF1 = 0., dF2 = 0., fluxInLog = True, returnAll = True):
     '''
     Calc a line ratio and its uncertainty. Returns F1/F2, d(F1/F2), log F1/F2 and d(log F1/F2).
@@ -129,7 +152,7 @@ def calcLineRatio(F1, F2, dF1 = 0., dF2 = 0., fluxInLog = True, returnAll = True
 
         logF1F2 = safe_sub(logF1, logF2)
         F1F2 = safe_pow(10, logF1F2.data)
-        
+
     else:
 
         F1F2 = safe_div(F1, F2)
@@ -140,14 +163,14 @@ def calcLineRatio(F1, F2, dF1 = 0., dF2 = 0., fluxInLog = True, returnAll = True
     # Error propagation
     dlogF1F2 = np.where( ((dlogF1 > -999) & (dlogF2 > -999)), safe_pow((dlogF1**2 + dlogF2**2), 0.5), -999. )
     dF1F2 = np.where( ((dlogF1F2 > -999.) & (F1F2.data > -999.)), np.log(10.) * F1F2 * dlogF1F2, -999. )
-        
+
     if returnAll:
         return mask_minus999(F1F2), mask_minus999(dF1F2), mask_minus999(logF1F2), mask_minus999(dlogF1F2)
     elif fluxInLog:
         return mask_minus999(logF1F2), mask_minus999(dlogF1F2)
     else:
         return mask_minus999(F1F2), mask_minus999(dF1F2)
-            
+
 
 def calcLineSum(F1, F2, dF1 = 0., dF2 = 0., fluxInLog = True, returnAll = True):
     '''
@@ -184,7 +207,7 @@ def calcLineSum(F1, F2, dF1 = 0., dF2 = 0., fluxInLog = True, returnAll = True):
     else:
         return mask_minus999(F12), mask_minus999(dF12)
 
-    
+
 def calcLineFracDev(F1, F2, fluxInLog = True):
     '''
     Calculates the fraction deviation between two lines:
@@ -199,16 +222,16 @@ def calcLineFracDev(F1, F2, fluxInLog = True):
 
     dF = safe_sum(F1, -F2)
     dev = safe_div(dF, F1)
-    
+
     return dev
-    
-    
+
+
 def read_hdf5_to_table(fileName, debug = False):
     datasets = load_hdf5(fileName, debug = debug)
 
     tables = {}
     for dataset, arr in datasets.items():
-        if debug: print "@@> Converting dataset %s to Table..." % dataset
+        if debug: print ("@@> Converting dataset %s to Table..." % dataset)
         t = astropy.table.Table(arr, copy=False)
         t.table_name = dataset
         tables[dataset] = t
@@ -216,28 +239,28 @@ def read_hdf5_to_table(fileName, debug = False):
     if (len(tables.keys()) == 1):
         tables = tables[dataset]
 
-    if debug: print "@@> Done."
+    if debug: print ("@@> Done.")
     return tables
-    
-    
+
+
 def load_hdf5(fileName, debug = False):
     '''
     Reads an hdf5 file to memory; much faster than atpy or astropy
     '''
 
     f = h5py.File(fileName, 'r')
-    
+
     datasets = {}
     for dataset in f.keys():
-        if debug: 
-            print "@@> Reading dataset %s..." % dataset
+        if debug:
+            print ("@@> Reading dataset %s..." % dataset)
         dset = f.get(dataset)
         arr = np.empty(dset.shape, dtype=dset.dtype)
         dset.read_direct(arr)
         datasets[dataset] = arr
 
     if debug:
-        print "@@> Done."
+        print ("@@> Done.")
 
     f.close()
 
@@ -246,49 +269,49 @@ def load_hdf5(fileName, debug = False):
 
 def saveTableToFile(table, saveFile = None, fileType = 'hdf5', table_name = 'table', overwrite = False, **kwargs):
     '''
-    Save a grid or source table to a file. 
+    Save a grid or source table to a file.
     This is much faster than atpy or astropy for creating hdf5 files.
     '''
-    
+
     if (fileType == 'hdf5'):
         kwargs['path'] = table_name
-    
+
     if saveFile is None:
-        print '!!> No file name given, not saving to any file.'
+        print ('!!> No file name given, not saving to any file.')
     else:
         if (not overwrite) and (os.path.exists(saveFile)):
-            print '!!> Output file %s already exists.\n    Use the overwrite option if needed.' % saveFile
+            print ('!!> Output file %s already exists.\n    Use the overwrite option if needed.' % saveFile)
         else:
             if (os.path.exists(saveFile)):
                 os.remove(saveFile)
-            print "@@> Saving table %s to file %s as type %s" % (table_name, saveFile, fileType)
+            print ("@@> Saving table %s to file %s as type %s" % (table_name, saveFile, fileType))
             table.write(saveFile, format=fileType, **kwargs)
 
-            
+
 def saveDictToFile(dictArrays, fileName, overwrite = False, **kwargs):
     '''
-    Save a dictionary of numpy arrays to an hdf5 file. 
+    Save a dictionary of numpy arrays to an hdf5 file.
     '''
 
     if (not overwrite) and (os.path.exists(fileName)):
-        print '!!> Output file %s already exists.\n    Use the overwrite option if needed.' % fileName
+        print ('!!> Output file %s already exists.\n    Use the overwrite option if needed.' % fileName)
     else:
         if (os.path.exists(fileName)):
             os.remove(fileName)
         hkl.dump(dictArrays, fileName, **kwargs)
-        
+
 
 class timeit(object):
     def __init__(self, function, debug = True, *args, **kwargs):
         self.debug = debug
         self.function = function
         functools.update_wrapper(self, function)
-        
-    def __call__(self, *args, **kwargs):    
+
+    def __call__(self, *args, **kwargs):
         t1 = time.time()
         f = self.function(*args, **kwargs)
         if self.debug:
-            print '**> %s took %s seconds.' % (self.function.__name__, time.time() - t1)    
+            print ('**> %s took %s seconds.' % (self.function.__name__, time.time() - t1)    )
         return f
 
 def method_dec(decorator):
@@ -301,7 +324,7 @@ def method_dec(decorator):
     def _dec(func):
         def _wrapper(self, *args, **kwargs):
             def bound_func(*args2, **kwargs2):
-                return func(self, *args2, **kwargs2)            
+                return func(self, *args2, **kwargs2)
             # Change function name (added by Natalia)
             bound_func.__name__ = func.__name__
             # bound_func has the signature that 'decorator' expects i.e.  no
@@ -323,7 +346,7 @@ mtimeit = method_dec(timeit)
 def cartesian(arrays, out=None):
     """
     http://stackoverflow.com/questions/1208118/using-numpy-to-build-an-array-of-all-combinations-of-two-arrays
-    
+
     Generate a cartesian product of input arrays.
 
     Parameters
@@ -375,7 +398,7 @@ def cartesian(arrays, out=None):
 
 # --------------------------------------------------------------------
 class tableHDFRAM(object):
-    
+
     def __init__(self, *args, **kwargs):
         self._tableRAM = astropy.table.Table()
         self._tableHDF = astropy.table.Table()
@@ -396,17 +419,17 @@ class tableHDFRAM(object):
 
     def keysRAM(self):
         return self._tableRAM.keys()
-    
+
     def keysHDF(self):
         return list(self._tableHDF.dtype.names)
-    
+
     def keys(self):
         keys = self.keysRAM() + self.keysHDF()
         return keys
-        
+
     def __getitem__(self, item):
         '''
-        Based on astropy.table 
+        Based on astropy.table
         '''
         import six
 
@@ -414,8 +437,8 @@ class tableHDFRAM(object):
         #keysRAM = self._tableRAM.keys()
         #keysHDF = list(self._tableHDF.dtype.names)
         #keys = keysRAM + keysHDF
-        
-        
+
+
         if isinstance(item, six.string_types):
             # For a single column: read this column into RAM
             if item in self.keysRAM():
@@ -423,21 +446,21 @@ class tableHDFRAM(object):
             elif item in self.keysHDF():
                 self._tableRAM[item] = self._tableHDF[item]
                 return self._tableRAM[item]
-            
+
         elif isinstance(item, (tuple, list)) and all(isinstance(x, six.string_types) for x in item):
             # For many columns: read columns into RAM
-            
+
             bad_names = [x for x in item if x not in self.keys()]
             if bad_names:
                 raise ValueError('Slice name(s) {0} not valid column name(s)'
                                  .format(', '.join(bad_names)))
-            
+
             for k in item:
                 if (k in self.keysHDF()) & (k not in self.keysRAM()):
                     self._tableRAM[k] = self._tableHDF[k]
 
             return self._tableRAM[item]
-                    
+
         elif (isinstance(item, (int, np.integer)) or
               isinstance(item, slice) or
               isinstance(item, np.ndarray) or
@@ -452,7 +475,7 @@ class tableHDFRAM(object):
                 t2 = astropy.table.Table(data = self._tableHDF[item][keysHDF])
             t3 = astropy.table.hstack([t2, t1])
             return t3
-        
+
         else:
             raise ValueError('Illegal type {0} for table item access'
                              .format(type(item)))
@@ -463,16 +486,16 @@ class tableHDFRAM(object):
                 self.__getitem__(k)
 
         self._tableRAM.sort(*args, **kwargs)
-        
+
     def _readHdf5(self, fileName = None, key = None, delTableRam = True):
-        
+
         if fileName is not None:
             # Read hdf5 file but do not load it to memory
             a = h5py.File(fileName, 'r')
             if key is None:
                 key = a.keys()[0]
             self._tableHDF = a[key]
-            
+
             # Copy first array from HDF5 to RAM
             k = self._tableHDF.dtype.names[0]
             self._tableRAM = astropy.table.Table(data = {k: self._tableHDF[k]})
@@ -481,7 +504,7 @@ class tableHDFRAM(object):
         table = self[:]
         table.write(*args, **kwargs)
 # --------------------------------------------------------------------
-    
+
 
 
 # --------------------------------------------------------------------
@@ -490,41 +513,41 @@ def multiply_sparse(sparse_matrix, array, toCOO = False, toCSR = False, toCSC = 
     From:
     http://stackoverflow.com/questions/12237954/multiplying-elements-in-a-sparse-array-with-rows-in-matrix
     '''
-    
+
     out_matrix = sparse_matrix.copy()
 
     if (toCSR + toCSC + toCOO) > 1:
-        print '@@> More than one argument to transfor the sparse matrix passed (%s, %s, %s). Giving up.' % (toCSR, toCSC, toCOO)
+        print ('@@> More than one argument to transfor the sparse matrix passed (%s, %s, %s). Giving up.' % (toCSR, toCSC, toCOO))
         sys.exit(1)
     if (toCOO) & (not isinstance(out_matrix, scipy.sparse.coo_matrix)):
-        out_matrix = out_matrix.tocoo() 
+        out_matrix = out_matrix.tocoo()
     if (toCSR) & (not isinstance(out_matrix, scipy.sparse.csr_matrix)):
         out_matrix = out_matrix.tocsr()
     if (toCSC) & (not isinstance(out_matrix, scipy.sparse.csc_matrix)):
         out_matrix = out_matrix.tocsc()
 
-        
+
     if isinstance(out_matrix, scipy.sparse.coo_matrix):
-        if debug: print 'COO'
+        if debug: print ('COO')
         out_matrix.data *= array[out_matrix.col]
 
     elif isinstance(out_matrix, scipy.sparse.csr_matrix):
-        if debug: print 'CSR'
+        if debug: print ('CSR')
         out_matrix.data *= array[out_matrix.indices]
-        
+
     elif isinstance(out_matrix, scipy.sparse.csc_matrix):
-        if debug: print 'CSC'
+        if debug: print ('CSC')
         out_matrix.data *= array.repeat(np.diff(out_matrix.indptr))
-        
+
     else:
         raise ValueError('Matrix must be a scipy.sparse CSR, CSC or COO.')
 
     # Check that the multiplication worked
     if debug:
         test = sparse_matrix.multiply(array)
-        print np.all(np.isclose(out_matrix.toarray(), test))
+        print (np.all(np.isclose(out_matrix.toarray(), test)))
 
-    
+
     return out_matrix
 # --------------------------------------------------------------------
 
@@ -534,7 +557,7 @@ def ReSamplingMatrixNonUniform_sparseArray(bins_resam = None, bins_orig = None,
     '''
     Sparse matrices make a huge difference here!
     '''
-    
+
     br_low, br_upp, br_cen, br_size, Nr = getBinsLims(bins_resam)
     bo_low, bo_upp, bo_cen, bo_size, No = getBinsLims(bins_orig)
 
@@ -544,50 +567,50 @@ def ReSamplingMatrixNonUniform_sparseArray(bins_resam = None, bins_orig = None,
     irupp__o = np.digitize(bo_upp, br_low, right = False) - 1
     #print di, irlow__o, irupp__o
 
-    
+
     # Check if any resampled bin edge is on the border the original range
     io = np.arange(No)
-    
+
     il = np.where(irlow__o == -1)[0]
     fl = (bo_low[il] < br_low[0])
     f_lowerEdge = np.in1d(io, il[fl])
-    
+
     iu = np.where(irupp__o == (Nr-1))[0]
     fu = (bo_upp[iu] > br_upp[-1])
     f_upperEdge = np.in1d(io, iu[fu])
 
-    
+
     # Fix the upper edge
     irupp__o[f_upperEdge] += 1
 
     # Calculate how many resampled bins the original bins span
     di = (irupp__o - irlow__o)
 
-    
+
     # Check if any resampled bin edge is outside the original range
     il = np.where(irupp__o == -1)[0]
     fl = (bo_upp[il] < br_low[0])
-    
+
     iu = np.where(irlow__o == (Nr-1))[0]
     fu = (bo_low[iu] > br_upp[-1])
-    
+
     fok = (~np.in1d(io, il[fl])) & (~np.in1d(io, iu[fu]))
 
-    
+
     # Get the flags for each case.
-    
+
     # Case 1: Original bin is smaller than or equal to the resampled bin.
     f1__o = (di <= 0) & (fok) & (~f_upperEdge) & (~f_lowerEdge)
     N1 = (f1__o).sum()
-    
+
     # Case 2: Original bin is greater than the resampled bin.
     # We need to consider three subcases.
     f2__o = (di > 0) & (fok)
-    
+
     # Case 2a: Original bin covers the left part of the resampling bin.
     f2a__o = (f2__o) & (~f_upperEdge)
     N2a = f2a__o.sum()
-    
+
     # Case 2b: Original bin covers the right part of the resampling bin.
     f2b__o = (f2__o) & (~f_lowerEdge)
     N2b = f2b__o.sum()
@@ -595,13 +618,13 @@ def ReSamplingMatrixNonUniform_sparseArray(bins_resam = None, bins_orig = None,
     # Case 2d: resampling window is larger than the edges of the original window.
     f2d__o = (f2__o) & (di > 1)
     N2d = (di[f2d__o]-1).sum()
-    
+
     # Total non-zero elements in the matrix.
     Nt = N1 + N2a + N2b + N2d
     #print Nt, N1, N2a, N2b, N2d
 
-    
-    # Start numpy arrays, which should be much faster than lists 
+
+    # Start numpy arrays, which should be much faster than lists
     # to hold the columns, rows and data of the sparse matrix
     cols__o = np.zeros(Nt, 'int')
     rows__r = np.zeros(Nt, 'int')
@@ -620,7 +643,7 @@ def ReSamplingMatrixNonUniform_sparseArray(bins_resam = None, bins_orig = None,
     ifin = iini + N1
     update_arrays(iini, ifin, col__o, row__r, frac__ro)
 
-    
+
     # Updating arrays for Case 2a: Original bin covers the left part of the resampling bin.
     col__o = np.where(f2a__o)[0]
     row__r = irupp__o[f2a__o]
@@ -628,7 +651,7 @@ def ReSamplingMatrixNonUniform_sparseArray(bins_resam = None, bins_orig = None,
     iini = ifin
     ifin = iini + N2a
     update_arrays(iini, ifin, col__o, row__r, frac__ro)
-    
+
 
     # Updating arrays for Case 2b: Original bin covers the right part of the resampling bin.
     col__o = np.where(f2b__o)[0]
@@ -637,20 +660,20 @@ def ReSamplingMatrixNonUniform_sparseArray(bins_resam = None, bins_orig = None,
     iini = ifin
     ifin = iini + N2b
     update_arrays(iini, ifin, col__o, row__r, frac__ro)
-    
-    
+
+
     # Updating arrays for Case 2d: resampling window is larger than the original window.
     row__r = np.empty(N2d, 'int')
     col__o = np.empty(N2d, 'int')
-    
+
     _di = di[f2d__o]
     _irlow__o = irlow__o[f2d__o]
     _inds__o = np.where(f2d__o)[0]
-    
+
     _f = (_di > 1)
     Nf = _f.sum()
     j = 0
-    
+
     while (Nf > 0):
         row__r[j:j+Nf] = (_irlow__o + _di - 1)[_f]
         col__o[j:j+Nf] = _inds__o[_f]
@@ -659,9 +682,9 @@ def ReSamplingMatrixNonUniform_sparseArray(bins_resam = None, bins_orig = None,
         _di -= 1
         _f = (_di > 1)
         Nf = _f.sum()
-    
+
     frac__ro = np.ones(len(col__o))
-    
+
     iini = ifin
     ifin = iini + N2d
     update_arrays(iini, ifin, col__o, row__r, frac__ro)
@@ -698,7 +721,7 @@ def ReSamplingMatrixNonUniform_fullArray(bins_resam = None, bins_orig = None, de
     # Case 1: resampling window is smaller than or equal to the original window.
     f1__ro = flagX__ro & (br_low[..., np.newaxis] >= bo_low[np.newaxis, ...]) & (br_upp[..., np.newaxis] <= bo_upp[np.newaxis, ...])
     fracBin__ro[f1__ro] = 1.
-    
+
     # Case 2: resampling window is larger than the original window.
     f2__ro = flagX__ro & (br_low[..., np.newaxis] <= bo_low[np.newaxis, ...]) & (br_upp[..., np.newaxis] >= bo_upp[np.newaxis, ...])
     fracBin__ro[f2__ro] = (bo_size[np.newaxis, ...] / br_size[..., np.newaxis])[f2__ro]
@@ -706,7 +729,7 @@ def ReSamplingMatrixNonUniform_fullArray(bins_resam = None, bins_orig = None, de
     # Case 3: resampling window is on the right of the original window.
     f3__ro = flagX__ro & (br_low[..., np.newaxis] >= bo_low[np.newaxis, ...]) & (br_upp[..., np.newaxis] >= bo_upp[np.newaxis, ...])
     fracBin__ro[f3__ro] = ((bo_upp[np.newaxis, ...] - br_low[..., np.newaxis]) / br_size[..., np.newaxis])[f3__ro]
-    
+
     # Case 4: resampling window is on the left of the original window.
     f4__ro = flagX__ro & (br_low[..., np.newaxis] <= bo_low[np.newaxis, ...]) & (br_upp[..., np.newaxis] <= bo_upp[np.newaxis, ...])
     fracBin__ro[f4__ro] = ((br_upp[..., np.newaxis] - bo_low[np.newaxis, ...]) / br_size[..., np.newaxis])[f4__ro]
@@ -725,32 +748,32 @@ def testsFor_ReSamplingMatrix(test = 1):
         bins_o = np.array([0., 2, 4])
         a__o   = np.array([3, 2, 0])
         bins_r = bins_o
-    
+
     if test == 1:
         bins_o = np.array([0., 2, 4])
         a__o   = np.array([3, 2, 0])
         bins_r = np.array([0., 1, 2, 3, 4])
-    
+
     if test == 2:
         bins_o = np.array([0., 1, 2, 3, 4])
         a__o   = np.array([3, 3, 2, 2, 0])
         bins_r = np.array([0., 2, 4])
-    
+
     if test == 3:
         bins_o = np.array([0., 2, 4])
         a__o   = np.array([3, 2, 0])
         bins_r = np.array([0., 1.5, 2, 3, 4])
-    
+
     if test == 4:
         bins_o = np.array([0., 2, 4, 6])
         a__o   = np.array([3, 2, 2, 0])
         bins_r = np.array([0., 1.5, 2, 3, 4, 6])
-        
+
     if test == 5:
         bins_o = np.array([0., 2, 4, 6])
         a__o   = np.array([3, 2, 2, 0])
         bins_r = np.array([0., 0.1, 0.2, 1, 2, 3, 4, 6])
-        
+
     if test == 6:
         bins_o = np.array([0., 2, 4, 6])
         a__o   = np.array([3, 2, 2, 0])
@@ -765,7 +788,7 @@ def testsFor_ReSamplingMatrix(test = 1):
         bins_o = np.array([0.01391141, 0.0565045,  0.17295018, 0.47385343])
         a__o   = np.array([1.33764282, 1.54277143, 1.73827933, 0])
         bins_r = np.array([0.09966678, 0.23994778, 0.50652996, 0.69347715])
-        
+
     if test == 9:
         bins_o = np.array([ 0.07724977, 0.11431462, 0.66589757, 0.99628085])
         a__o   = np.array([ 1.14393907, 1.40455105, 2.54546141, 0])
@@ -780,7 +803,7 @@ def testsFor_ReSamplingMatrix(test = 1):
         bins_o = np.array([ 0.37363107, 0.89876499, 0.96997939, 0.98359356])
         a__o   = np.array([ 0.12227489, 1.4299947 , 2.6660467 , 0])
         bins_r = np.array([ 0.21842809, 0.29216228, 0.37951693, 0.75237436])
-        
+
     if test == 12:
         bins_o = np.array([ 0.38063107, 0.89876499, 0.96997939, 0.98359356])
         a__o   = np.array([ 0.12227489, 1.4299947 , 2.6660467 , 0])
@@ -790,28 +813,28 @@ def testsFor_ReSamplingMatrix(test = 1):
         bins_o = np.sort(np.random.rand(4))
         a__o = 3 * np.sort(np.random.rand(4))
         bins_r = np.sort(np.random.rand(4))
-        print bins_o
-        print a__o
-        print bins_r
-        
+        print (bins_o)
+        print (a__o)
+        print (bins_r)
+
     plt.step(bins_o, a__o,  'o-', where='post')
     plt.ylim(0, 4)
     plt.xlim(-2, 8)
     #print (a__o[:-1] * (bins_o[1:] - bins_o[:-1])).sum()
-    
+
     R__ro = ReSamplingMatrixNonUniform_fullArray(bins_resam = bins_r, bins_orig = bins_o)
     a__r = R__ro.dot(a__o[:-1].T)
     a__r = np.hstack([a__r, 0])
     plt.step(bins_r, a__r, '*-', ms=10, where='post')
     #print (a__r[:-1] * (bins_r[1:] - bins_r[:-1])).sum()
-    
+
     R2__ro = ReSamplingMatrixNonUniform_sparseArray(bins_resam = bins_r, bins_orig = bins_o)
     a2__r = R2__ro.dot(a__o[:-1].T)
     a2__r = np.hstack([a2__r, 0])
     plt.step(bins_r, a2__r, '^-', ms=10, where='post')
     #print (a2__r[:-1] * (bins_r[1:] - bins_r[:-1])).sum()
-    
-    print 'Test', test, np.all(R2__ro == R__ro)        
+
+    print ('Test', test, np.all(R2__ro == R__ro))
     #print R__ro
     #print R2__ro.toarray()
 # --------------------------------------------------------------------
@@ -830,7 +853,7 @@ def getBinsLims(bins):
         bins_low = bins[0]
         bins_upp = bins[1]
         bins_size = bins[2]
-        
+
     bins_cen = (bins_upp + bins_low) / 2.
     Nbins = len(bins_cen)
 
@@ -847,5 +870,5 @@ def calcCovMatrix(sig_x, sig_y, rho_xy):
 
     cov__xy = np.array([ [var_x, var_xy], [var_xy, var_y] ])
 
-    return cov__xy    
+    return cov__xy
 # --------------------------------------------------------------------
