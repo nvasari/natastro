@@ -77,10 +77,12 @@ def fix_ticks(ax, nx = 4, ny = 4, fx = 5, fy = 5, steps = None, x = True, y = Tr
 #=========================================================================
 
 #=========================================================================
-def fix_colorbar_ticks(cb = None, ny = 4, **kwargs):
+def fix_colorbar_ticks(cb = None, ny = 4, steps = None, **kwargs):
+    if steps is None:
+        steps = [1, 2, 5, 10]
     if cb is None:
         cb = plt.colorbar()
-    tick_locator = ticker.MaxNLocator(nbins = ny+1, **kwargs)
+    tick_locator = ticker.MaxNLocator(nbins = ny+1, steps=steps, **kwargs)
     cb.locator = tick_locator
     cb.update_ticks()
 #=========================================================================
@@ -436,10 +438,12 @@ def plot_median_bins(x, y, z, dz=0.15, zlim = None, cinv = False, zlab = None,
 #=========================================================================
 
 #=========================================================================
-def plot_stat_dx(x, y, dx, min_pts = 100, **kwargs):
+def plot_stat_dx(x, y, dx=None, Nbins=5, min_pts=10, **kwargs):
     f = (x > -999.) & (y > -999.)
     x = x[f]
     y = y[f]
+    if dx is None:
+        dx = (x.max() - x.min()) / Nbins
     x_bins = np.arange(x.min(), x.max()+dx, dx)
     Nx = np.digitize(x, x_bins)
     #ff = (Nx >= min_pts)

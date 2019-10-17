@@ -33,8 +33,8 @@ def mask_minus999(var, thereshold = -990., fill = None):
     else:
         return a.filled(fill)
 
-def mask_nan(var, fill = None):
-    a = np.ma.masked_array(var, mask=np.isnan(var))
+def mask_nonfinite(var, fill = None):
+    a = np.ma.masked_array(var, mask=~np.isfinite(var))
     if fill == None:
         return a
     else:
