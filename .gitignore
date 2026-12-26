@@ -2,3 +2,4 @@ syntax: glob
 *.pyc
 .DS_Store
 plotSetup_examples/
+natastro.egg-info/
