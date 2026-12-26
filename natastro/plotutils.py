@@ -5,7 +5,7 @@ import scipy.stats
 from matplotlib import ticker
 import time
 
-from . import utils
+from natastro import utils
 
 #=========================================================================
 def label(key, labels, short_labels = None, short = False):
@@ -25,9 +25,9 @@ def label_panels(fig, x = 0.05, y = 0.95, labels = None, addToLabel = None, excl
 
     import string
     if labels is None:
-        labels = list(string.ascii_lowercase)
-        labels = ['(%s)' % a for i, a in enumerate(labels)]
-
+        letters = string.ascii_lowercase
+        labels = ([f'({c})' for c in letters] + [f'({c1}{c2})' for c1 in letters for c2 in letters])
+        
     if addToLabel is not None:
         labels = ['%s %s' % (a, b) for a, b in zip(labels, addToLabel)]
 
@@ -49,7 +49,7 @@ def adjust_subplots(fig, exclude_subp = None, **kwargs):
 
 def adjust_subplot(ax, desired_box_ratioN = 1.):
     temp_inverse_axis_ratioN = abs( (ax.get_xlim()[1] - ax.get_xlim()[0])/(ax.get_ylim()[1] - ax.get_ylim()[0]) )
-    ax.set(aspect = desired_box_ratioN * temp_inverse_axis_ratioN, adjustable='box-forced')
+    ax.set(aspect = desired_box_ratioN * temp_inverse_axis_ratioN, adjustable='box')
 #=========================================================================
 
 #=========================================================================
@@ -68,9 +68,15 @@ def title_date(title = None, y = 0.999, **kwargs):
 def fix_ticks(ax, nx = 4, ny = 4, fx = 5, fy = 5, steps = None, x = True, y = True, **kwargs):
     if steps is None:
         steps = [1, 2, 5, 10]
-    if x:
+
+    if (fx <= 0):
+        ax.tick_params(axis=u'x', which=u'both', length=0)
+    elif x:
         ax.xaxis.set_major_locator( ticker.MaxNLocator(nbins =    nx+1, steps=steps, **kwargs) )
         ax.xaxis.set_minor_locator( ticker.MaxNLocator(nbins = fx*nx+1, steps=steps, **kwargs) )
+        
+    if (fy <= 0):
+        ax.tick_params(axis=u'y', which=u'both', length=0)
     if y:
         ax.yaxis.set_major_locator( ticker.MaxNLocator(nbins =    ny+1, steps=steps, **kwargs) )
         ax.yaxis.set_minor_locator( ticker.MaxNLocator(nbins = fy*ny+1, steps=steps, **kwargs) )
@@ -104,7 +110,7 @@ def tight_colorbar(im, size='7%', pad='3%', zorder=10, ax=None, loc='right', **k
 
 
 #=========================================================================
-def plot_identity(x, y, plot_fit = False, color='k', ax=None, **kwargs):
+def plot_identity(x, y, delta_x=0, delta_y=0, plot_fit = False, color='k', ax=None, **kwargs):
     if ax is None:
         ax = plt.gca()
 
@@ -114,7 +120,7 @@ def plot_identity(x, y, plot_fit = False, color='k', ax=None, **kwargs):
     xmin = global_min - 0.1*dx
     xmax = global_max + 0.1*dx
 
-    ax.plot([xmin, xmax], [xmin, xmax], color=color, **kwargs)
+    ax.plot([xmin + delta_x, xmax + delta_x], [xmin + delta_y, xmax + delta_y], color=color, **kwargs)
     ax.set_xlim(xmin, xmax)
     ax.set_ylim(xmin, xmax)
 
@@ -173,22 +179,26 @@ def save(fig, outFile, pdfFromEps = False, epsFromPdf = False, pdftocairo = Fals
 #=========================================================================
 
 #=========================================================================
-def save_figs_paper(fig, fileName, raster=True, dpi=300, savePDF = True, saveEPS = True,
-                    pdftocairo = True, epsFromPdf = True):
+def save_figs_paper(fig, fileName, raster=True, dpi=300, savePDF = True,
+                    saveEPS = False, savePNG = False,
+                    pdftocairo = True, epsFromPdf = True,
+                    **kwargs):
     if raster == True:
 
         for ax in fig.get_axes():
             ax.set_rasterization_zorder(1)
         if savePDF:
-            save(fig, '%s.pdf' % fileName, rasterized=True, dpi=dpi, pdftocairo=pdftocairo)
+            save(fig, '%s.pdf' % fileName, dpi=dpi, pdftocairo=pdftocairo, **kwargs)
         if saveEPS:
-            save(fig, '%s.eps' % fileName, rasterized=True, dpi=dpi, epsFromPdf=epsFromPdf)
+            save(fig, '%s.eps' % fileName, dpi=dpi, epsFromPdf=epsFromPdf, **kwargs)
+        if savePNG:
+            save(fig, '%s.png' % fileName, dpi=dpi, **kwargs)
 
     else:
 
         for ax in fig.get_axes():
             ax.set_rasterization_zorder(-10)
-        save(fig, '%s.pdf' % fileName, rasterized=False, dpi=dpi, pdftocairo=True)
+        save(fig, '%s.pdf' % fileName,  dpi=dpi, pdftocairo=True, **kwargs)
 #=========================================================================
 
 #=========================================================================
@@ -200,12 +210,12 @@ def plotLatex(fn):
         # Add LaTeX configs
         params = {
             'text.usetex': True,
-            'text.latex.preamble': [
+            'text.latex.preamble': '\n'.join([
                 r'\usepackage{amsmath}',
                 r'\usepackage{amssymb}',
                 r'\usepackage{siunitx}',
                 r'\sisetup{detect-all}',
-            ],
+            ]),
         }
         plt.rcParams.update(params)
 
@@ -225,17 +235,86 @@ def plotSetupHershey(**kwargs):
 #=========================================================================
 
 #=========================================================================
+def plotSetupSans(**kwargs):
+    plotSetup(**kwargs)
+    # From https://github.com/garrettj403/SciencePlots - science, nature
+    params = {
+        'xtick.major.size': 6,
+        'ytick.major.size': 6,
+        'xtick.minor.size': 2,
+        'ytick.minor.size': 2,
+
+        'font.family': 'sans-serif',
+        'font.sans-serif': ['DejaVu Sans', 'Arial', 'Helvetica', 'Lucida Grande', 'Verdana', 'Geneva', 'Lucid', 'Avant Garde', 'sans-serif' ],
+        'mathtext.fontset': 'custom',
+        'mathtext.rm': 'sans',        
+        'mathtext.it': 'sans:italic',
+        'mathtext.default': 'regular',
+    }
+    plt.rcParams.update(params)
+    print(params)
+#=========================================================================
+
+#=========================================================================
+@plotLatex
+def plotSetupLatexSans():
+    
+    params = {
+        'xtick.major.size': 6,
+        'ytick.major.size': 6,
+        'xtick.minor.size': 2,
+        'ytick.minor.size': 2,
+
+        'font.family': 'sans-serif',
+        'font.sans-serif': ['DejaVu Sans', 'Arial', 'Helvetica', 'Lucida Grande', 'Verdana', 'Geneva', 'Lucid', 'Avant Garde', 'sans-serif'],
+        'mathtext.fontset': 'custom',
+        'mathtext.rm': 'sans',        
+        'mathtext.it': 'sans:italic',
+        'mathtext.default': 'regular',
+        
+        'text.latex.preamble': '\n'.join([
+            r'\usepackage{amsmath}',
+            r'\usepackage{amssymb}',
+            r'\usepackage{sansmathfonts}',
+            #r'\sansmath',
+            #r'\usepackage{cmbright}',
+        ])
+    }
+    plt.rcParams.update(params)
+#=========================================================================
+
+#=========================================================================
 @plotLatex
 def plotSetupMinion():
     params = {
-        'text.latex.preamble': [
+        'text.latex.preamble': '\n'.join([
             r'\usepackage[lf, mathtabular]{MinionPro}',
             r'\usepackage{MnSymbol}',
-        ]
+        ])
     }
     plt.rcParams.update(params)
+#=========================================================================
 
-#plt.rcParams.update(params)
+#=========================================================================
+@plotLatex
+def plotSetupLibertine():
+    params = {
+        'text.latex.preamble': '\n'.join([
+            r'\usepackage{microtype}',
+            r'\usepackage{mathtools,amssymb,bm}',
+            r'\usepackage{libertinus-type1}',
+            r'\usepackage[libertine]{newtxmath}',
+        ])
+    }
+    plt.rcParams.update(params)
+#=========================================================================
+
+#=========================================================================
+@plotLatex
+def plotSetupTimes():
+    params = {
+    }
+    plt.rcParams.update(params)
 #=========================================================================
 
 #=========================================================================
@@ -255,8 +334,7 @@ def plotSetup(fig_width_pt=448.07378, aspect=0.0, fontsize=None, lw=1.2, overrid
     if (fontsize is None):
         fontsize = int(0.08 * fig_width / inches_per_pt)
 
-    params = {'backend': 'pdf',
-              'interactive'  : True,
+    params = {'interactive'  : True,
 
               'axes.labelsize': fontsize,
               'axes.titlesize': fontsize,
@@ -264,6 +342,7 @@ def plotSetup(fig_width_pt=448.07378, aspect=0.0, fontsize=None, lw=1.2, overrid
               'ytick.labelsize': fontsize,
               'legend.fontsize': fontsize,
 
+              # Font Family
               'font.size': fontsize,
               'font.family': 'serif',
               'font.serif': ['Times New Roman', ],
@@ -280,6 +359,9 @@ def plotSetup(fig_width_pt=448.07378, aspect=0.0, fontsize=None, lw=1.2, overrid
               'ytick.direction': 'in',
               'xtick.top':   True,
               'ytick.right': True,
+
+              'xtick.minor.visible' : True,
+              'ytick.minor.visible' : True,
 
               'figure.subplot.hspace': 0.2,
               'figure.subplot.wspace': 0.2,
@@ -300,6 +382,8 @@ def plotSetup(fig_width_pt=448.07378, aspect=0.0, fontsize=None, lw=1.2, overrid
               'ytick.major.width'      : 0.5 * lw,    # major tick width in points
               'ytick.minor.width'      : 0.5 * lw,    # minor tick width in points
               'grid.linewidth'         : 0.5 * lw,    # in points
+
+              'legend.frameon' : False,
 
               'savefig.dpi': 300,
               }
@@ -372,6 +456,9 @@ def plot_stat_Nbins(x, y, Nbins = 10, **kwargs):
 
 def plot_stat_Npoi(x, y, Npoi = 10000, **kwargs):
     # https://stackoverflow.com/questions/39418380/histogram-with-equal-number-of-points-in-each-bin
+    f = (x > -999.) & (y > -999.)
+    x = x[f]
+    y = y[f]
     Nx = len(x)
     Nbins = int(len(x) / Npoi)
     x_bins = np.interp(np.linspace(0, Nx, Nbins + 1), np.arange(Nx), np.sort(x))
@@ -449,7 +536,8 @@ def plot_stat_dx(x, y, dx=None, Nbins=5, min_pts=10, **kwargs):
     #ff = (Nx >= min_pts)
     return _plot_stat(x, y, x_bins, **kwargs)
 
-def plot_median_dx_bins(x, y, z, dz=0.15, dx=0.15, zlim = None, cinv = False, zlab = None, labBin = True, **kwargs):
+def plot_median_dx_bins(x, y, z, dz=0.15, dx=0.15, zlim = None, cinv = False, zlab = None,
+                        labBin = True, labBin_x = 0.95, **kwargs):
     import seaborn as sns
 
     f = (x > -999.) & (y > -999.) & (z > -999.)
@@ -473,7 +561,7 @@ def plot_median_dx_bins(x, y, z, dz=0.15, dx=0.15, zlim = None, cinv = False, zl
 
     ax = plt.gca()
     if zlab is not None:
-        ax.text(0.99, 0.07*(Nz), zlab, transform=ax.transAxes, ha='right', fontsize='xx-small')
+        ax.text(labBin_x+0.02, 0.07*(Nz), zlab, transform=ax.transAxes, ha='right', fontsize='xx-small')
 
     for i_bin, (bin_low, bin_upp) in enumerate(zip(z_bins[:-1], z_bins[1:])):
         colour = colours[i_bin]
@@ -485,7 +573,7 @@ def plot_median_dx_bins(x, y, z, dz=0.15, dx=0.15, zlim = None, cinv = False, zl
 
             plot_stat_dx(x_bin, y_bin, dx, colour=colour, **kwargs)
             if labBin:
-                ax.text(0.95, 0.07*(i_bin + 1), '%.2f' % zmid[i_bin], transform=ax.transAxes, color=colour, ha='right', fontsize='xx-small')
+                ax.text(labBin_x, 0.07*(i_bin + 1), '%.2f' % zmid[i_bin], transform=ax.transAxes, color=colour, ha='right', fontsize='xx-small')
 #=========================================================================
 
 #=========================================================================
@@ -512,7 +600,8 @@ def clean_vars_table(t, varx, vary, **kwargs):
 #=========================================================================
 def plot_scatter_xy(ax, t, varx, vary, color=None, labels=None, flag=None,
                     xlim=None, ylim=None, axx=None, axy=None,
-                    pltIdentity=False,
+                    fx = 10, fy = 10, nx=4, ny=4,
+                    pltIdentity=False, bins = None,
                     **kwargs):
     '''
     Loosely emulates plot_xyz from sm.
@@ -541,16 +630,20 @@ def plot_scatter_xy(ax, t, varx, vary, color=None, labels=None, flag=None,
     Np = f.sum()
 
     if (Np >= 1):
-        bins = 20
-        if (Np == 1): bins = 1
+        if bins is None:
+            bins = 20
+        elif (Np == 1):
+            bins = 1
         hist, bin_lims = np.histogram(x, bins=bins)
         axx.hist(x, bins=bins, histtype='step', color=color, weights=np.full(len(x), 1./np.max(hist)))
+        axx.set_ylim(0, 1.2)
         hist, bin_lims = np.histogram(y, bins=bins)
         axy.hist(y, bins=bins, histtype='step', color=color, weights=np.full(len(y), 1./np.max(hist)), orientation='horizontal')
+        axy.set_xlim(0, 1.2)
 
-    fix_ticks(axx)
-    fix_ticks(axy)
-    fix_ticks(ax, fx = 10, fy = 10)
+    fix_ticks(axx, fx = fx, fy = 0, nx=nx, ny=ny)
+    fix_ticks(axy, fx = 0, fy = fy, nx=nx, ny=ny)
+    fix_ticks(ax, fx = fx, fy = fy, nx=nx, ny=ny)
 
     plt.setp(axx.get_xticklabels(), visible=False)
     plt.setp(axy.get_yticklabels(), visible=False)

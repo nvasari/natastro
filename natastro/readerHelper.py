@@ -23,7 +23,7 @@ def __init__():
     
 def reader(fn):
     
-    def _reader_(runName, forceRead = False, *args, **kwargs):
+    def _reader_(runName, *args, forceRead=False, **kwargs):
         '''
         Clever way not to reread huge files all the time.
     
